@@ -4,12 +4,18 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 
-# Raw / large generated binary files
+# Raw / large generated binary files (>100 MB or raw source)
 data/raw/*.zip
 data/raw/*.csv
 data/zippto.db
 data/cleaned/*.csv
 data/cleaned/*.parquet
+
+# Keep compact cleaned artifacts (~23 MB total) for Streamlit Community Cloud
+!data/cleaned/orders_delivered_cleaned.parquet
+!data/cleaned/store_nights.csv
+!data/cleaned/customers_cleaned.csv
+!data/cleaned/experiment_assignment_cleaned.csv
 
 # OS
 .DS_Store

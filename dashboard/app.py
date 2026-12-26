@@ -123,14 +123,87 @@ def is_safe_readonly_sql(query: str) -> tuple[bool, str]:
     return True, cleaned.rstrip(";")
 
 
-def run_readonly_sql(query: str) -> pd.DataFrame:
-    if not DB_PATH.exists():
-        raise FileNotFoundError(f"SQLite database not found at {DB_PATH}")
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+def _run_duckdb_fallback(query: str) -> pd.DataFrame:
+    """In-memory DuckDB fallback for Streamlit Cloud when data/zippto.db is absent."""
+    import duckdb
+
+    orders_pq = str(CLEAN_DIR / "orders_delivered_cleaned.parquet")
+    sn_csv = str(CLEAN_DIR / "store_nights.csv")
+    exp_csv = str(CLEAN_DIR / "experiment_assignment_cleaned.csv")
+    cust_csv = str(CLEAN_DIR / "customers_cleaned.csv")
+    dq_json = OUT_DIR / "data_quality_summary.json"
+    dq = json.loads(dq_json.read_text()) if dq_json.exists() else {}
+
+    con = duckdb.connect(database=":memory:")
     try:
-        return pd.read_sql_query(query, conn)
+        con.execute(f"CREATE VIEW orders_delivered_clean AS SELECT * FROM read_parquet('{orders_pq}')")
+        con.execute(
+            f"CREATE VIEW store_nights_sql AS "
+            f"SELECT store_id, city, order_date_ist, night_orders_in_store_night AS night_orders_count, "
+            f"night_store_cost_inr FROM read_csv_auto('{sn_csv}')"
+        )
+        con.execute(f"CREATE VIEW raw_experiment_assignment AS SELECT * FROM read_csv_auto('{exp_csv}')")
+        con.execute(f"CREATE VIEW raw_customers AS SELECT * FROM read_csv_auto('{cust_csv}')")
+        con.execute("""
+            CREATE VIEW v_experiment_user_level AS
+            SELECT
+                e.customer_id,
+                e.experiment_group,
+                c.city,
+                c.signup_date,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 0 THEN 1 ELSE 0 END), 0) AS pre_orders,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 0 THEN o.gmv ELSE 0 END), 0) AS pre_gmv,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 THEN 1 ELSE 0 END), 0) AS post_total_orders,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 1 THEN 1 ELSE 0 END), 0) AS post_night_orders,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 0 THEN 1 ELSE 0 END), 0) AS post_day_orders,
+                CASE WHEN SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 1 THEN 1 ELSE 0 END) > 0 THEN 1 ELSE 0 END AS converted_night,
+                CASE WHEN SUM(CASE WHEN o.is_post_launch = 1 THEN 1 ELSE 0 END) > 0 THEN 1 ELSE 0 END AS converted_any,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 THEN o.gmv ELSE 0 END), 0) AS post_gmv,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 1 THEN o.gmv ELSE 0 END), 0) AS post_night_gmv,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 THEN o.net_revenue ELSE 0 END), 0) AS post_net_revenue,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 1 THEN o.net_revenue ELSE 0 END), 0) AS post_night_net_revenue,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 THEN o.contribution_margin ELSE 0 END), 0) AS post_cm,
+                COALESCE(SUM(CASE WHEN o.is_post_launch = 1 AND o.is_night = 1 THEN o.contribution_margin ELSE 0 END), 0) AS post_night_cm
+            FROM raw_experiment_assignment e
+            JOIN raw_customers c ON e.customer_id = c.customer_id
+            LEFT JOIN orders_delivered_clean o ON e.customer_id = o.customer_id
+            GROUP BY e.customer_id, e.experiment_group, c.city, c.signup_date
+        """)
+        # Lightweight audit views when raw_orders / orders_dedup aren't present on cloud
+        if dq:
+            raw_n = int(dq.get("raw_orders_rows", 0))
+            dedup_n = int(dq.get("rows_after_dedup", 0))
+            utc_n = int(dq.get("raw_utc_rows", 0))
+            ist_n = int(dq.get("raw_ist_rows", 0))
+            con.execute(f"CREATE TABLE raw_orders_audit (source_system VARCHAR, raw_rows BIGINT, share_pct DOUBLE)")
+            con.execute(
+                f"INSERT INTO raw_orders_audit VALUES "
+                f"('app', {ist_n}, {round(100.0 * ist_n / raw_n, 2) if raw_n else 0}), "
+                f"('legacy_pos', {utc_n}, {round(100.0 * utc_n / raw_n, 2) if raw_n else 0})"
+            )
+            con.execute(
+                f"CREATE TABLE dedup_audit AS SELECT {raw_n} AS raw_rows, "
+                f"{dedup_n} AS unique_order_ids, {raw_n - dedup_n} AS duplicate_rows_removed"
+            )
+        # Re-map raw_orders audit preset queries cleanly when SQLite DB is absent
+        q_low = query.lower()
+        if "raw_orders" in q_low and "orders_dedup" in q_low:
+            query = "SELECT * FROM dedup_audit"
+        elif "from raw_orders" in q_low and "source_system" in q_low:
+            query = "SELECT source_system, raw_rows, share_pct FROM raw_orders_audit"
+        return con.execute(query).df()
     finally:
-        conn.close()
+        con.close()
+
+
+def run_readonly_sql(query: str, force_duckdb: bool = False) -> pd.DataFrame:
+    if not force_duckdb and DB_PATH.exists():
+        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+        try:
+            return pd.read_sql_query(query, conn)
+        finally:
+            conn.close()
+    return _run_duckdb_fallback(query)
 
 
 def nl_to_sql(question: str) -> tuple[str, str]:
@@ -150,7 +223,7 @@ def nl_to_sql(question: str) -> tuple[str, str]:
             "ROUND(100.0 * COUNT(*) / (SELECT COUNT(*) FROM raw_orders), 2) AS share_pct "
             "FROM raw_orders GROUP BY source_system;",
         )
-    if any(k in q for k in ["experiment", "free delivery", "free_delivery", "control", "lift"]):
+    if any(k in q for k in ["experiment", "free delivery", "free_delivery", "control", "lift", "novelty"]):
         if "week" in q or "novelty" in q:
             return (
                 "Weekly night orders per assigned user (Launch Weeks 1–8)",
@@ -772,7 +845,12 @@ def main():
     # ================= TAB 6: ASK THE DATA (READ-ONLY SQL ASSISTANT) =================
     with tabs[5]:
         st.subheader("Ask the Data — Read-Only SQL Assistant")
-        st.caption("Queries execute against SQLite (`data/zippto.db`) opened strictly in read-only mode (`?mode=ro`).")
+        engine_label = (
+            "SQLite (`data/zippto.db`, strictly `?mode=ro`)"
+            if DB_PATH.exists()
+            else "DuckDB (in-memory read-only over cleaned Parquet/CSV)"
+        )
+        st.caption(f"Active query engine: {engine_label}.")
 
         presets = [
             "Net GMV by city ranked",
