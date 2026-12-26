@@ -92,5 +92,6 @@ streamlit run dashboard/app.py
 
 ## Deployment Status
 
+- **GitHub Repository:** https://github.com/rishavraj356/zippto-night-owl
 - Local project, SQLite database, executed notebook, PDF reports, and Streamlit dashboard are built and verified locally.
-- Public GitHub repository URL and Streamlit Community Cloud URL are **not yet published** (requires user GitHub authentication / deployment).
+- **Streamlit Community Cloud:** Ready to deploy (`dashboard/app.py` with compact cleaned datasets and DuckDB fallback); public dashboard URL pending deployment.
