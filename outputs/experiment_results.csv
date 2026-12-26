@@ -1,0 +1,16 @@
+metric,unit,test,free_delivery,control,abs_diff,ci_95_low,ci_95_high,pct_lift,cohens_d,test_stat,p_value,significant_5pct
+Night conversion rate (ITT),proportion,Two-proportion z-test,0.215281,0.21175,0.003531,-0.004307,0.011369,1.6675,0.0086,0.8829,0.3772794577213896,False
+Any-order conversion rate (ITT),proportion,Two-proportion z-test,0.894966,0.894556,0.000411,-0.005459,0.00628,0.0459,0.0013,0.1372,0.8908904988649937,False
+Night orders per assigned user (ITT),orders/user,Welch's two-sample t-test,0.746706,0.650129,0.096577,0.06696,0.126193,14.855,0.0624,6.3914,1.660975049317833e-10,True
+Day orders per assigned user (ITT),orders/user,Welch's two-sample t-test,3.453929,3.421299,0.03263,-0.025978,0.091237,0.9537,0.0106,1.0912,0.27517003059027634,False
+Total orders per assigned user (ITT),orders/user,Welch's two-sample t-test,4.200635,4.071429,0.129207,0.063528,0.194885,3.1735,0.0376,3.8559,0.00011548372926808856,True
+Night GMV per assigned user (ITT),INR/user,Welch's two-sample t-test,355.085468,308.514068,46.5714,32.030561,61.112239,15.0954,0.0612,6.2776,3.4732845146968095e-10,True
+Total GMV per assigned user (ITT),INR/user,Welch's two-sample t-test,2346.425167,2272.458486,73.966681,35.985125,111.948238,3.2549,0.0372,3.817,0.0001352692877341718,True
+Night net revenue per assigned user (ITT),INR/user,Welch's two-sample t-test,76.356933,82.556836,-6.199903,-9.669355,-2.73045,-7.5099,-0.0342,-3.5026,0.0004613059070711499,True
+Total net revenue per assigned user (ITT),INR/user,Welch's two-sample t-test,557.323939,557.144095,0.179844,-8.927095,9.286783,0.0323,0.0004,0.0387,0.9691245812488299,False
+Night CM per assigned user (ITT),INR/user,Welch's two-sample t-test,-24.576834,-5.405778,-19.171056,-20.499974,-17.842138,354.6401,-0.2757,-28.2755,4.880802725183961e-174,True
+Total CM per assigned user (ITT),INR/user,Welch's two-sample t-test,311.972739,326.131438,-14.158699,-20.388552,-7.928846,-4.3414,-0.0435,-4.4546,8.427703342478123e-06,True
+"Night AOV (order-level, conditional)",INR/order,Welch's two-sample t-test,475.535941,474.542722,0.993219,-4.189164,6.175601,0.2093,0.0044,0.3756,0.7071809123366546,False
+"Day AOV (order-level, conditional)",INR/order,Welch's two-sample t-test,576.543275,574.034655,2.50862,-0.301874,5.319114,0.437,0.0092,1.7495,0.08021374098435476,False
+"Night CM per order (order-level, conditional)",INR/order,Welch's two-sample t-test,-32.913675,-8.314929,-24.598746,-25.888407,-23.309086,295.8383,-0.4375,-37.3855,9.306615767986567e-299,True
+"Day CM per order (order-level, conditional)",INR/order,Welch's two-sample t-test,97.439625,96.903889,0.535736,-0.08219,1.153662,0.5529,0.0089,1.6993,0.08926755627350169,False
